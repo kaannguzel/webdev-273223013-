@@ -14,10 +14,14 @@ process.env.NODE_ENV = 'test';
 const { app } = await import('../src/server.js');
 const { getDb } = await import('../src/db.js');
 
-const migrationPath = path.join(process.cwd(), 'migrations', '002_bookings.sql');
-if (fs.existsSync(migrationPath)) {
-  const migrationSql = fs.readFileSync(migrationPath, 'utf8');
-  getDb().exec(migrationSql);
+const bookingsMigrationPath = path.join(process.cwd(), 'migrations', '002_bookings.sql');
+if (fs.existsSync(bookingsMigrationPath)) {
+  getDb().exec(fs.readFileSync(bookingsMigrationPath, 'utf8'));
+}
+
+const sessionsMigrationPath = path.join(process.cwd(), 'migrations', '003_sessions.sql');
+if (fs.existsSync(sessionsMigrationPath)) {
+  getDb().exec(fs.readFileSync(sessionsMigrationPath, 'utf8'));
 }
 
 const { authenticateUser, getUserById } = await import('../src/services/auth.js');
@@ -55,7 +59,7 @@ describe('Slice 1: Sign-in and Workstations List', () => {
     assert.strictEqual(res.headers.get('location'), '/login');
   });
 
-  it('AC-10: After signing in with a seeded student account, the workstations list shows the seeded workstation rows from the database', async () => {
+  it('AC-1 & AC-10: After signing in with a seeded student account, the workstations list shows the seeded workstation rows from the database', async () => {
     // 1. Post to login
     const loginRes = await fetch(`${baseUrl}/login`, {
       method: 'POST',

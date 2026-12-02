@@ -3,11 +3,29 @@ import {
   getBookingById,
   getBookingsForWorkstation,
   getBookingsByUser,
+  getAllBookings,
   deleteBooking as dbDeleteBooking,
 } from '../data/bookings.js';
 
 export function getUserBookings(userId) {
   return getBookingsByUser(userId);
+}
+
+export function getBookings(currentUser) {
+  if (!currentUser) {
+    const err = new Error('Unauthorized');
+    err.status = 401;
+    throw err;
+  }
+  if (currentUser.role === 'staff') {
+    return getAllBookings();
+  }
+  if (currentUser.role === 'student') {
+    return getBookingsByUser(currentUser.id);
+  }
+  const err = new Error('Forbidden');
+  err.status = 403;
+  throw err;
 }
 
 export function createBooking({ workstation_id, user_id, start_time, end_time }) {

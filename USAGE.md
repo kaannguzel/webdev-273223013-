@@ -7,6 +7,7 @@ One row per agent session. In Gemini CLI, type `/stats` before you quit and copy
 | 2026-10-20 | Gemini CLI | 313 | 8 | | $0.000114 |
 | 2026-11-03 | Gemini CLI | 12,340 | 96 | | |
 | 2026-11-03 | Gemini CLI | 728 | 6 | | |
+| 2026-12-02 | Gemini CLI | 4,581,348 | 14,423 | | |
 
 ## Exercise 1
 

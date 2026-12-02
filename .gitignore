@@ -19,3 +19,10 @@ coverage/
 
 # editor and OS files
 .DS_Store
+
+# Local session cookies
+cookies.txt
+cookies2.txt
+
+# Temporary test databases
+test-database*.sqlite*

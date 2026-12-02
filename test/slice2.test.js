@@ -15,10 +15,14 @@ process.env.NODE_ENV = 'test';
 const { initDb, getDb } = await import('../src/db.js');
 initDb();
 
-const migrationPath = path.join(process.cwd(), 'migrations', '002_bookings.sql');
-if (fs.existsSync(migrationPath)) {
-  const migrationSql = fs.readFileSync(migrationPath, 'utf8');
-  getDb().exec(migrationSql);
+const bookingsMigrationPath = path.join(process.cwd(), 'migrations', '002_bookings.sql');
+if (fs.existsSync(bookingsMigrationPath)) {
+  getDb().exec(fs.readFileSync(bookingsMigrationPath, 'utf8'));
+}
+
+const sessionsMigrationPath = path.join(process.cwd(), 'migrations', '003_sessions.sql');
+if (fs.existsSync(sessionsMigrationPath)) {
+  getDb().exec(fs.readFileSync(sessionsMigrationPath, 'utf8'));
 }
 
 const { createBooking, cancelBooking } = await import('../src/services/bookings.js');
@@ -211,7 +215,7 @@ describe('Slice 2: API Endpoints & Acceptance Criteria', () => {
     assert.strictEqual(res.status, 422);
   });
 
-  it('AC-12: A signed-in student can create a booking for an existing workstation with a valid future start and end time, and the booking is stored in the database', async () => {
+  it('AC-3 & AC-12: A signed-in student can create a booking for an existing workstation with a valid future start and end time, and the booking is stored in the database', async () => {
     const cookie = await login('student@university.edu', 'password123');
     const start = new Date(Date.now() + 600000000).toISOString();
     const end = new Date(Date.now() + 603600000).toISOString();
@@ -231,7 +235,7 @@ describe('Slice 2: API Endpoints & Acceptance Criteria', () => {
     assert.strictEqual(data.workstation_id, 1);
   });
 
-  it('AC-13: A booking that overlaps an existing booking for the same workstation is refused with 409, and no second booking row is created', async () => {
+  it('AC-4 & AC-13: A booking that overlaps an existing booking for the same workstation is refused with 409, and no second booking row is created', async () => {
     const cookie = await login('student@university.edu', 'password123');
     const start = new Date(Date.now() + 700000000).toISOString();
     const end = new Date(Date.now() + 703600000).toISOString();
@@ -260,7 +264,7 @@ describe('Slice 2: API Endpoints & Acceptance Criteria', () => {
     assert.strictEqual(res.status, 409);
   });
 
-  it('AC-16: A student can cancel their own booking and receives 204, and the booking row is removed', async () => {
+  it('AC-5 & AC-16: A student can cancel their own booking and receives 204, and the booking row is removed', async () => {
     const cookie = await login('student@university.edu', 'password123');
     const start = new Date(Date.now() + 800000000).toISOString();
     const end = new Date(Date.now() + 803600000).toISOString();
@@ -287,7 +291,7 @@ describe('Slice 2: API Endpoints & Acceptance Criteria', () => {
     assert.strictEqual(row, undefined);
   });
 
-  it('AC-17: A signed-in student who tries to cancel another student\'s booking receives 403, and the booking remains in the database', async () => {
+  it('AC-6 & AC-17: A signed-in student who tries to cancel another student\'s booking receives 403, and the booking remains in the database', async () => {
     const cookie1 = await login('student@university.edu', 'password123');
     const start = new Date(Date.now() + 900000000).toISOString();
     const end = new Date(Date.now() + 903600000).toISOString();

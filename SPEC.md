@@ -48,12 +48,31 @@ Lab booking.
 
 ## UI
 
+
+
 Node.js with Express for the backend and plain HTML, CSS and JavaScript for the frontend. The main screens are the sign-in page, the available workstations list, the student's bookings page, and a staff management page.
 
 ## Architecture
 
 <!-- Exercise 3. One request traced through every layer, naming the file for each one,
      plus one place where your own code does not match this layering. -->
+     ## Architecture
+
+### Request trace
+
+A booking request starts in `src/server.js` at `POST /bookings`.
+The route checks authentication and passes the booking data and current user id to `createBooking()` in `src/services/bookings.js`.
+The service validates the future time, time range, and overlap rule.
+If the request is valid, the service calls `createBooking()` in `src/data/bookings.js`.
+The data layer inserts the booking into the SQLite `bookings` table.
+The HTTP route returns the created booking as JSON with `201 Created`.
+
+In the browser, the booking view is rendered from `src/server.js`. The page JavaScript keeps the current form and loading/error state in DOM elements and sends the REST request with `fetch('/bookings', ...)`.
+
+For cancellation, the browser calls `DELETE /bookings/:id`. The route in `src/server.js` checks authentication and calls `cancelBooking()` in `src/services/bookings.js`. The service checks ownership and then calls the data layer in `src/data/bookings.js` to delete the row.
+
+Mismatch:
+The UI and browser-side JavaScript are rendered directly inside `src/server.js` instead of separate view and client files. I left this structure because the project currently uses plain HTML and JavaScript rendered by Express, and splitting it into separate frontend files was outside this slice.
 
 ## Acceptance criteria
 
@@ -88,23 +107,29 @@ Node.js with Express for the backend and plain HTML, CSS and JavaScript for the 
 
 ## Traceability
 
-<!-- Filled in from Exercise 3 onward: each AC id, and the test that names it. -->
-
-| AC-12 | |
-| AC-13 | |
-| AC-14 | |
-| AC-15 | |
-| AC-16 | |
-| AC-17 | |
-
 | Criterion | Test |
 | --- | --- |
-| AC-9 | AC-9: A visitor who opens the workstations list without signing in is redirected to the sign-in page |
-| AC-10 | AC-10: After signing in with a seeded student account, the workstations list shows the seeded workstation rows from the database |
-| AC-11 | AC-11: Deleting one workstation row from the database and reloading the page removes that workstation from the list |
+| AC-1 | AC-1 & AC-10: Signed-in student views workstations |
+| AC-2 | AC-2: Date-based workstation availability filtering and invalid date handling |
+| AC-3 | AC-3 & AC-12: Successful booking creation |
+| AC-4 | AC-4 & AC-13: Overlapping booking is refused with 409 |
+| AC-5 | AC-5 & AC-16: Student cancels their own booking |
+| AC-6 | AC-6 & AC-17: Non-owner cancellation is refused with 403 |
+| AC-7 | AC-7: Authorized staff can add labs and workstations |
+| AC-8 | AC-8: Role-based booking visibility |
+| AC-9 | AC-9: Unauthenticated visitor is redirected to login |
+| AC-10 | AC-1 & AC-10: Seeded workstation rows are displayed |
+| AC-11 | AC-11: Deleted workstation disappears after reload |
+| AC-12 | AC-3 & AC-12: Valid booking is stored in the database |
+| AC-13 | AC-4 & AC-13: Overlapping booking is refused |
+| AC-14 | AC-14: Invalid time range is refused with 422 |
+| AC-15 | AC-15: Unauthenticated booking request receives 401 |
+| AC-16 | AC-5 & AC-16: Own booking is cancelled with 204 |
+| AC-17 | AC-6 & AC-17: Another student's booking cannot be cancelled |
 
 ## Spec vs result
 
-- Passed: AC-9, AC-10 and AC-11 passed. An unauthenticated visitor is redirected to `/login`, a signed-in seeded student sees workstation rows from the SQLite database, and deleting a workstation row from the database removes it from the page after reload.
-- Missed or reinterpreted: the agent described the screen as showing "available" workstations, but Slice 1 does not yet implement booking or time-slot availability logic.
-- Changed: Slice 1 is now explicitly defined as a database-backed workstation list only; booking and time-slot availability logic are outside this slice.
+- Passed: All 28 automated tests passed and the Exercise 3 checker returned 18/18.
+- Implemented: Workstation booking, overlap prevention, cancellation, date-based availability, staff management, role-based booking visibility, model integration and three project-specific MCP tools.
+- Missed or reinterpreted: Slice 1 initially displayed workstation data without actual time-slot availability filtering.
+- Changed: Added availability filtering and replaced in-memory sessions with database-backed sessions shared by HTTP and MCP.

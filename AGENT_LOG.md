@@ -36,6 +36,8 @@ One entry per agent session, newest at the bottom. Be honest: what went wrong is
 - Autonomy: the agent may work only within one approved step at a time; I review the diff before every commit.
 - Checkpoints: review the plan before any code, run `npm test` before every commit, inspect every staged diff, and require permission for everything listed under `Always ask before`.
 
+
+
 ### Final plan
 
 1. Migration
@@ -64,3 +66,41 @@ One entry per agent session, newest at the bottom. Be honest: what went wrong is
    - Add booking UI with loading, empty and readable error states.
 
 Changed in review: the first plan tried to put the migration into `src/db.js`, so I changed it to a new numbered migration file. I also clarified that past bookings must be rejected, the UI must include loading/empty/error states, and 401 must stay separate from 403.
+
+## Architecture note
+
+- Route: `src/server.js` handles the HTTP routes for creating and cancelling bookings and renders the workstation page.
+- Service: `src/services/bookings.js` contains booking business rules such as future-time validation, overlap detection, and ownership checks.
+- Data: `src/data/bookings.js` contains SQL queries for creating, reading, and deleting bookings.
+- View: the workstation and booking UI is rendered from `src/server.js` as HTML and JavaScript.
+- State: booking data is stored in the SQLite database, while login sessions are kept in server memory.
+- REST: `POST /bookings` creates a booking and `DELETE /bookings/:id` cancels a booking.
+
+### Request trace
+
+A booking request starts in `src/server.js` at `POST /bookings`.
+The route checks authentication and passes the booking data and current user id to `createBooking()` in `src/services/bookings.js`.
+The service validates the future time, time range, and overlap rule.
+If the request is valid, the service calls `createBooking()` in `src/data/bookings.js`.
+The data layer inserts the booking into the SQLite `bookings` table.
+The HTTP route then returns `201 Created` to the client.
+
+Mismatch:
+- The UI is rendered directly inside `src/server.js` instead of using a separate view/template file, so the view layer is mixed with the HTTP route file.
+
+## What the agent did that I did not ask for
+
+- The agent tried to modify `src/db.js` to run or duplicate the bookings migration even though the migration was already defined in `migrations/002_bookings.sql`.
+- The agent initially removed the direct service-layer tests while adding API tests, so I asked it to restore the service tests and keep both test levels.
+- The agent tried to run `npm run coverage` even though I had only asked it to run `npm test`.
+- The agent initially accessed booking data directly from the route layer, so I changed the design to use `src/services/bookings.js` between the route and data layers.
+- The agent suggested changing test or database initialization before we had confirmed the actual failure, so I rejected those changes until the failing tests showed what was required.
+
+## 2026-12-02 · Exercise 3 completion
+
+- Goal: Complete all remaining Exercise 3 requirements and pass the checker with 18/18.
+- Delegated: Model integration, timeout and fallback handling, project-specific MCP tools, shared session authentication, and implementation of AC-2, AC-7 and AC-8.
+- Checkpoints: Reviewed implementation plans, approved changes individually, checked authorization rules, and ran automated tests and the Exercise 3 checker manually.
+- Went wrong: Gemini encountered API rate limits, incomplete responses, timeout test failures, and session integration errors.
+- Changed by hand: Requested corrections to session migrations, timeout handling, service-layer separation and database error handling. Updated the traceability table and excluded local session cookies and temporary databases using .gitignore.
+- Result: 28/28 automated tests passed and 18/18 Exercise 3 checks passed.

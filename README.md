@@ -47,6 +47,15 @@ Two facts about your copy that nobody can work out by reading the code:
 add an `mcp` script to `package.json` and leave the default alone. `liveUrl` is filled
 in at Exercise 4. The self-checks read both.
 
+## Database Migrations
+
+To apply database migration files (such as `migrations/002_bookings.sql` and `migrations/003_sessions.sql`) to the real SQLite database (`database.sqlite`), run:
+
+```bash
+sqlite3 database.sqlite < migrations/002_bookings.sql
+sqlite3 database.sqlite < migrations/003_sessions.sql
+```
+
 ## Check yourself before you hand in
 
 Each exercise ships a self-check you run from the repository root:

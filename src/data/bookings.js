@@ -33,6 +33,12 @@ export function getBookingsForWorkstation(workstation_id) {
   return stmt.all(workstation_id);
 }
 
+export function getAllBookings() {
+  const db = getDb();
+  const stmt = db.prepare('SELECT * FROM bookings');
+  return stmt.all();
+}
+
 export function deleteBooking(id) {
   const db = getDb();
   const stmt = db.prepare('DELETE FROM bookings WHERE id = ?');
