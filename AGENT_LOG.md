@@ -104,3 +104,18 @@ Mismatch:
 - Went wrong: Gemini encountered API rate limits, incomplete responses, timeout test failures, and session integration errors.
 - Changed by hand: Requested corrections to session migrations, timeout handling, service-layer separation and database error handling. Updated the traceability table and excluded local session cookies and temporary databases using .gitignore.
 - Result: 28/28 automated tests passed and 18/18 Exercise 3 checks passed.
+## 2026-12-22 · Exercise 4 deployment and readiness
+
+- Goal: Audit the existing deployment changes, prepare the container and Render configuration, enforce coverage, and collect usability and failure evidence.
+- Delegated: Repository and course review, container recipe, coverage gates, HTTP error handling, browser UI, booking suggestion surface and readiness report.
+- Checkpoints: Confirmed the starting checker score of 9/14. Re-ran the original 45 tests with loopback access. Once the service coverage gate was active, it reported 95.33% branch coverage. Built the Docker image and checked the local health response against an in-memory SQLite fixture. Used a temporary Chromium container for browser verification.
+- Went wrong: The sandbox denied loopback sockets and Docker daemon access on the initial checks. The commands succeeded with the required permission. The inherited coverage script printed a report without enforcing either threshold. The first Chromium run counted the vertical scrollbar as horizontal overflow. The next run corrected the viewport comparison and expanded shorthand hex values in the contrast calculation.
+- Changed by hand: Pending the owner's review. The Render deployment, Google credentials, and personal course observations are owner actions. No false claim of a live deployment was made.
+- Final local result: 53 tests passed. Service lines, branches and functions each reached 100%. Overall server-source line coverage reached 87.98%. Exercise 3 passed 18/18 and Exercise 4 returned 27/29. The missing public URL and unticked UI checks account for the two local failures. PostgreSQL integration and changes to browser authentication are pending approval.
+
+## 2026-12-22 · Exercise 4 authentication and final checks
+
+- Goal: Complete approved Google sign-in, verified-email linking, session rotation and logout, then finish the browser and PostgreSQL evidence.
+- Checkpoints: Google authorization code, PKCE, signed ID-token validation, verified-email linking, state expiry and replay, password login, and session revocation passed against fake responses. The approved isolated PostgreSQL suite passed 6/6. Chromium completed keyboard-only booking and staff workflows, and measured the slowest loading message at 18.7 ms.
+- Went wrong: The initial TLS test asked PostgreSQL whether the proxy-to-compute connection was encrypted. Neon terminates the client connection at its proxy, so the test was corrected to check the driver's encrypted and certificate-authorized socket. A separate cold connection hit the 2.5-second pool deadline. The pool now allows 10 seconds for a connection while the HTTP health probe keeps its separate three-second deadline. The final rerun passed.
+- Final local result: 61 automated tests passed. Service coverage reached 100% of lines, branches and functions, and overall server-source line coverage reached 90.59%. Exercise 3 passed 18/18. Exercise 4 passed 28/29 locally. Render setup, live Google sign-in, the public URL and review before submission are external checkpoints.

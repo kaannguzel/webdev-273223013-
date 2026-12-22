@@ -11,6 +11,7 @@ University Lab Booking is a web application for students to view available unive
 - Install: `npm install`
 - Run: `npm start`
 - Test: `npm test`
+- PostgreSQL integration test: `npm run test:pg` with approval and a disposable `TEST_DATABASE_URL`
 - Coverage: `npm run coverage`
 - MCP server: `npm run --silent mcp`
 

@@ -35,7 +35,8 @@ Lab booking.
 
 - Local: Students and lab staff can sign in with e-mail and password, with passwords stored only as secure hashes.
 - Provider: Sign in with Google using the server-side authorization flow.
-- Linking: If a verified Google account uses the same e-mail address as an existing local account, both sign-in methods lead to the same user account instead of creating a duplicate.
+- Linking: A verified Google-owned Gmail or Workspace address can link to one matching local account. For an address hosted elsewhere, the user first signs in locally and then uses **Link Google account**. Both methods keep the same account, password and role. Returning Google users are identified by their stable provider subject. New Google users receive the student role.
+- Sessions: Password and Google sign-in rotate the signed browser session. Signing out clears the cookie and revokes the underlying session.
 
 ## MCP tools
 
@@ -54,25 +55,15 @@ Node.js with Express for the backend and plain HTML, CSS and JavaScript for the 
 
 ## Architecture
 
-<!-- Exercise 3. One request traced through every layer, naming the file for each one,
-     plus one place where your own code does not match this layering. -->
-     ## Architecture
-
 ### Request trace
 
-A booking request starts in `src/server.js` at `POST /bookings`.
-The route checks authentication and passes the booking data and current user id to `createBooking()` in `src/services/bookings.js`.
-The service validates the future time, time range, and overlap rule.
-If the request is valid, the service calls `createBooking()` in `src/data/bookings.js`.
-The data layer inserts the booking into the SQLite `bookings` table.
-The HTTP route returns the created booking as JSON with `201 Created`.
+The workstation page rendered by `src/views.js` loads `src/public/app.js`. The browser sends the selected workstation and time range as JSON to `POST /bookings` in `src/server.js`. The route resolves the signed, database-backed session and passes the booking details and the authenticated user ID to `createBooking()` in `src/services/bookings.js`.
 
-In the browser, the booking view is rendered from `src/server.js`. The page JavaScript keeps the current form and loading/error state in DOM elements and sends the REST request with `fetch('/bookings', ...)`.
+The service checks the time range and existing overlaps. `src/data/bookings.js` inserts the row using the adapter in `src/db.js`. Production uses PostgreSQL on Neon, where a database exclusion constraint also rejects concurrent overlaps. Local development and standard tests use SQLite by default. The route returns `201 Created` and the browser adds the new booking to the list. Cancellation goes through `DELETE /bookings/:id`, checks ownership in the same service and returns `204`.
 
-For cancellation, the browser calls `DELETE /bookings/:id`. The route in `src/server.js` checks authentication and calls `cancelBooking()` in `src/services/bookings.js`. The service checks ownership and then calls the data layer in `src/data/bookings.js` to delete the row.
+The model suggestion route goes through `src/services/model.js` to validate the input and compare the suggestion with current availability. The browser labels the result and leaves the reservation to the separate booking action. The MCP project tools call the same booking and lab services.
 
-Mismatch:
-The UI and browser-side JavaScript are rendered directly inside `src/server.js` instead of separate view and client files. I left this structure because the project currently uses plain HTML and JavaScript rendered by Express, and splitting it into separate frontend files was outside this slice.
+The authentication routes call `src/services/auth.js` and `src/services/google-auth.js`. `src/data/sessions.js`, `src/data/users.js` and `src/data/google-auth.js` handle persistence. The browser receives availability and bookings in one server-rendered document. Changing the date reloads that document and its data instead of updating only the availability panel.
 
 ## Acceptance criteria
 
@@ -105,6 +96,14 @@ The UI and browser-side JavaScript are rendered directly inside `src/server.js` 
 - [AC-16] A student can cancel their own booking and receives 204, and the booking row is removed.
 - [AC-17] A signed-in student who tries to cancel another student's booking receives 403, and the booking remains in the database.
 
+### Exercise 4: booking suggestions and authentication
+
+- [AC-18] A student can request a suggestion for a future interval and see a checked available option. If the provider is unavailable, the student receives a local option when one exists and can still book manually. Requesting a suggestion does not create a booking.
+
+- [AC-19] A Google sign-in attempt must supply unexpired state issued to the same browser and session. A callback can consume the state only once.
+- [AC-20] A verified Google user gets one application account. An eligible email match preserves the existing role and local password. An externally hosted address requires proof of the existing local account before linking.
+- [AC-21] A signed-in user can sign out. The browser returns to sign-in and the previous session can no longer open the workstation page.
+
 ## Traceability
 
 | Criterion | Test |
@@ -126,10 +125,16 @@ The UI and browser-side JavaScript are rendered directly inside `src/server.js` 
 | AC-15 | AC-15: Unauthenticated booking request receives 401 |
 | AC-16 | AC-5 & AC-16: Own booking is cancelled with 204 |
 | AC-17 | AC-6 & AC-17: Another student's booking cannot be cancelled |
+| AC-18 | AC-18: suggestion sends only booking dates and candidate IDs and rechecks provider output. AC-18: suggestion endpoint returns a checked local option when the key is absent. |
+| AC-19 | Google callback validates browser binding, expiry, cancellation and one-time state |
+| AC-20 | Verified Google email links existing accounts and preserves roles and passwords. Externally hosted matching address requires an existing session. A new Google account is a student and cannot sign in using a password. |
+| AC-21 | Logout is a same-site protected POST that clears and revokes the browser session |
+| AC-ENV-1 | AC-ENV-1: validateEnv throws an error when SESSION_SECRET is missing |
+| AC-ENV-2 | AC-ENV-2: tampered session cookie is rejected and redirects to login |
 
 ## Spec vs result
 
-- Passed: All 28 automated tests passed and the Exercise 3 checker returned 18/18.
+- Exercise 3 recorded 28 passing tests and an 18/18 checker result. Exercise 4 verification is in [READINESS.md](READINESS.md).
 - Implemented: Workstation booking, overlap prevention, cancellation, date-based availability, staff management, role-based booking visibility, model integration and three project-specific MCP tools.
 - Missed or reinterpreted: Slice 1 initially displayed workstation data without actual time-slot availability filtering.
 - Changed: Added availability filtering and replaced in-memory sessions with database-backed sessions shared by HTTP and MCP.

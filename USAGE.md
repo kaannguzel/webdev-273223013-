@@ -16,3 +16,10 @@ I used ChatGPT mainly as a tutor and reviewer while building the MCP server. I a
 I used Gemini CLI to test the MCP server as a real agent client. Gemini discovered the available tools through MCP and successfully called `find_lecture` when I asked about lecture 7.
 
 I wrote and edited the project files in the Codespace and used the self-check to verify the server behavior.
+## Exercise 4
+
+| Date | Tool | Input tokens | Output tokens | Credits (if no tokens) | List-price cost |
+|---|---|---|---|---|---|
+| 2026-12-22 | Codex | Unavailable | Unavailable | | |
+
+Session metering was unavailable in the workspace.

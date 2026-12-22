@@ -47,14 +47,15 @@ Two facts about your copy that nobody can work out by reading the code:
 add an `mcp` script to `package.json` and leave the default alone. `liveUrl` is filled
 in at Exercise 4. The self-checks read both.
 
-## Database Migrations
+## Run University Lab Booking
 
-To apply database migration files (such as `migrations/002_bookings.sql` and `migrations/003_sessions.sql`) to the real SQLite database (`database.sqlite`), run:
+Use Node.js 22.23.3 (the container version) and install with `npm ci`. Set `SESSION_SECRET` locally before `npm start`. Node loads a local `.env` when present. The app binds to `0.0.0.0` on `PORT`, which defaults to 3000 outside the container.
 
-```bash
-sqlite3 database.sqlite < migrations/002_bookings.sql
-sqlite3 database.sqlite < migrations/003_sessions.sql
-```
+The local app uses SQLite when `DATABASE_URL` is absent, applies its numbered migrations at startup and creates a fixture student and lab when the local database is empty. The production container requires a PostgreSQL `DATABASE_URL`. Startup runs the versioned PostgreSQL schema files in one transaction under a database advisory lock. The production migrations create schema and do not insert demo accounts or lab data.
+
+Password sign-in works with `SESSION_SECRET`. To enable Google sign-in, supply `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `PUBLIC_BASE_URL` using the Google web-client configuration in [READINESS.md](READINESS.md#render-neon-and-google-dashboard-setup). For a local OAuth client at the default port, register `http://localhost:3000/api/auth/google/callback` and use that matching local origin. Use separate production and development clients.
+
+`npm test` and `npm run coverage` use SQLite even when PostgreSQL URLs are present in the environment. The separate `npm run test:pg` command requires an approved disposable PostgreSQL database configured via `TEST_DATABASE_URL`. Its tests write fixtures and apply migrations. See [READINESS.md](READINESS.md) for the Render dashboard settings, Neon setup and verification evidence.
 
 ## Check yourself before you hand in
 
