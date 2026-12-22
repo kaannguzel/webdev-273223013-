@@ -1,14 +1,35 @@
 # Readiness report for University Lab Booking
 
-Technical evidence collected locally on 2026-12-22. Where the course asks for a personal observation, the owner needs to run the check and add their own result.
+Local and production evidence collected on 2026-12-22. The report identifies the owner’s manual checks and the checks still to be completed.
 
 ## 1. Live URL and how to verify it
 
-A public URL is pending. The final Docker smoke test ran as UID 1000 and returned HTTP 200 from `GET /health` on a custom `PORT=10017` with an in-memory SQLite fixture. It confirmed the OAuth entry, both new migration files, and password sign-in followed by session revocation on logout. The image defaults to port 10000 and binds to `0.0.0.0` using `PORT`.
+The application is live at [University Lab Booking](https://university-lab-booking.onrender.com). An independent HTTPS request returned `200` and `{"status":"ok","database":"connected"}` from `/health`. The public home route reached the sign-in page, titled **Sign In - University Lab Booking**, with the Google sign-in button visible. A signed-out request to `/workstations` returned `302` to `/login`. The owner separately reported a successful Google sign-in on production using their own account and reported that the workstation list was empty.
 
-Local test evidence. `npm test` passed 61 tests. `npm run test:pg` passed all six checks against the designated isolated Neon database. `npm run coverage` passed both gates at 100% service lines, branches and functions, and 90.59% overall server-source lines. The Node runner reports the server-side modules loaded by the tests. Browser behavior was checked separately in Chromium. Exercise 3 passed 18/18. Exercise 4 passed 28/29 local checks, with the public URL remaining.
+The final Docker smoke test ran as UID 1000 and returned HTTP 200 on custom port 10017 with in-memory SQLite. It also checked the Google entry, both OAuth migration files, and password sign-in followed by session revocation.
 
-After deployment, open the assigned HTTPS address in a private browser, check `/health` for HTTP 200 and a connected database, and confirm the title on the sign-in page. Use an authorized synthetic account to create a booking, inspect the row in Neon, and check that it survives a redeploy. Record the URL in `course.json` after verification and rerun `node checks/ex4.mjs`.
+Local tests passed 61/61, with 100% service lines, branches and functions and 90.59% overall server-source line coverage. The Node runner reports the server-side modules loaded by the tests. Chromium covered browser behavior separately. Exercise 3 passed 18/18. The live Exercise 4 checker passed 34/34. The initial Exercise 4 GitHub Actions run succeeded in all four jobs. [CI run](https://github.com/kaannguzel/webdev-273223013-/actions/runs/51120267231).
+
+### Empty workstation list and demo inventory
+
+Production PostgreSQL runs the schema migrations and leaves lab and workstation creation to an operator or staff member. The local SQLite fixture supplies the demo rows. On the workstation page, availability also removes any workstation that has an overlapping booking in the selected day's 09:00–17:00 UTC filter window. The healthy production response proves connectivity. Production inventory counts would distinguish a database with no inventory from inventory hidden by the availability filter.
+
+Before seeding, an authorized operator can check the selected Neon production database in the SQL Editor with this read-only query.
+
+```sql
+SELECT (SELECT COUNT(*) FROM labs) AS labs,
+       (SELECT COUNT(*) FROM workstations) AS workstations;
+```
+
+[The opt-in PostgreSQL seed](seeds/production-demo.sql) creates **Exercise 4 Demo Lab** and fills missing entries for **Demo Workstation 1** and **Demo Workstation 2**. It uses a transaction and a brief write lock to prevent duplicate seed inserts. It preserves existing rows and handles a partially seeded lab. It runs only when an authorized operator explicitly executes it, outside application startup and migrations. The isolated PostgreSQL suite passed 7/7. Its seed test ran the exact script twice on session-local fixture tables and verified that it added only the missing workstation. Production execution is pending approval.
+
+### Live booking, logout and redeploy check
+
+1. After the seed is applied, sign in with the authorized Google account and filter to tomorrow. Confirm the demo workstations appear. Book one for a short future interval and record the workstation and time shown in **My bookings**.
+2. Select **Sign out**. Open `/workstations` directly and confirm it returns to sign-in. Sign in again and check that the same booking appears.
+3. In Render, redeploy the latest green commit and wait for `/health` to return 200. Record the deployment revision and confirm the same booking still appears in **My bookings** after signing in. The account owner can cancel the demonstration booking after recording the result.
+
+The owner’s live booking, logout and persistence observations are pending. The local Chromium run verified booking and logout. The production persistence check still requires a redeploy with a known booking.
 
 ### Render, Neon and Google dashboard setup
 
@@ -16,9 +37,9 @@ After deployment, open the assigned HTTPS address in a private browser, check `/
 2. **Render web service.** After the reviewed changes are pushed, use **New → Web Service** and connect the GitHub repository. Select branch **main**, runtime **Docker**, region **Frankfurt** and instance **Free** if available. Use the repository root and `./Dockerfile`. Leave **Docker Command** blank. Set **Health Check Path** to `/health`. Keep **Auto-Deploy** set to **After CI Checks Pass**. Neon provides persistent storage for the service. [Render Docker settings](https://render.com/docs/docker), [health checks](https://render.com/docs/health-checks), [auto-deploy](https://render.com/docs/deploys#configuring-auto-deploys).
 3. **Google Auth Platform.** Under **Branding**, enter the actual application name, support email and developer contact. Under **Audience**, choose **External** and use **Testing** for the course demonstration unless your Workspace administrator specifies an internal audience. Add the authorized demonstration accounts to **Test users**. Under **Data Access**, use the basic sign-in scopes `openid` and `email`. Under **Clients**, select **Create client → Web application**. In **Authorized redirect URIs**, enter the exact assigned Render HTTPS origin plus `/api/auth/google/callback`, with no extra slash. Leave **Authorized JavaScript origins** blank for this server-side flow. Use a separate web client for local development. [Google client configuration](https://developers.google.com/workspace/guides/create-credentials#oauth-client-id-credentials), [Google authorization policies](https://developers.google.com/identity/verification/authentication-policy-compliance).
 4. **Render environment.** Enter the production Neon URL as `DATABASE_URL`. Generate `SESSION_SECRET` with `openssl rand -hex 32` and enter it directly in Render. Set `PUBLIC_BASE_URL` to the actual HTTPS origin with no path. Enter the Google client's values as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. `GEMINI_API_KEY` and `MODEL_NAME` are optional. Render assigns `PORT` and the Dockerfile sets `NODE_ENV=production`. Omit `DB_PATH`, `RUN_PG_TESTS`, `TEST_DATABASE_URL` and the MCP session variables.
-5. **Verify the deployment.** Confirm a green GitHub run and the matching Render deployment revision. Check the HTTPS page and `/health`, then use an authorized Google test account to sign in and out. For linking an externally hosted Google address, provision a controlled local account, sign in with its password, and use **Link Google account**. Have an authorized owner provision a staff account and create a lab and workstation for the booking smoke check. Record the verified HTTPS origin in `course.json`, then run `node checks/ex4.mjs` with the live site available.
+5. **Verify the deployment.** Confirm a green GitHub run and the matching Render deployment revision. Check the HTTPS page and `/health`, then use an authorized Google test account to sign in and out. For linking an externally hosted Google address, provision a controlled local account, sign in with its password, and use **Link Google account**. Have the authorized operator apply the optional seed, or use an existing staff account to create inventory. Record the verified HTTPS origin in `course.json`, then run `node checks/ex4.mjs` with the live site available.
 
-How I checked: Built and started the container locally and verified `/health`, non-root image configuration and the production failure when the database URL is absent. The owner still needs to record the live check, deploy revision and persistence evidence.
+How I checked: Requested the production HTTPS home and health URLs independently. The owner verified the Google consent and callback in their own browser. The production database inventory, booking and redeploy checks are separate observations.
 
 ## 2. Environment variables
 
@@ -73,14 +94,14 @@ How I checked: Disabled cache in Chromium, captured network responses and read N
 - Sessions expire after 24 hours. Cookie attributes include `HttpOnly` to deny script access, `Secure` in production to require HTTPS, `SameSite=Lax` to constrain cross-site use, and `Path=/` for application routes. Sign-in rotates the session, and sign-out clears the cookie and revokes the database row. Browser cross-site form submissions are rejected.
 - Google sign-in uses a server-side code exchange with PKCE and a browser-bound, expiring state consumed atomically. The server verifies the ID token signature, issuer, audience, expiry and nonce before using the verified email and stable Google subject. An existing account with a third-party hosted address needs an authenticated linking action.
 - The initial secret search covered the tracked files, Lab 4 additions and eight commits visible in this clone. Flagged examples resolved to test fixture strings and a historical placeholder URL in `.env.example`. The real dotenv file and environment values were outside the review. The owner still needs to inspect their final staged diff and repeat the history check.
-- Render terminates inbound HTTPS. Node requires certificate and hostname verification for the outbound PostgreSQL connection. The approved Neon test connection passed the client-side TLS check. The production TLS and redeploy checks are pending. [Render web service TLS](https://render.com/docs/web-services), [Neon secure connections](https://neon.com/docs/connect/connect-securely).
+- Render terminates inbound HTTPS. Node requires certificate and hostname verification for the outbound PostgreSQL connection. The approved Neon test connection passed the client-side TLS check. Public HTTPS was verified on Render. Database persistence through a production redeploy remains to be demonstrated. [Render web service TLS](https://render.com/docs/web-services), [Neon secure connections](https://neon.com/docs/connect/connect-securely).
 
 How I checked: Ran the authorization, OAuth and error tests with fake Google responses, checked the encrypted and authorized PostgreSQL client socket, and scanned tracked files and visible patch history with output limited to filenames and match categories.
 
 ## 7. Known gaps ranked by risk
 
-1. **Live deployment and data persistence.** Production Render and Neon settings, GitHub CI, deploy gating and rollback have no live evidence. Confirm HTTPS, Neon persistence across redeploy and ordinary operations with an authorized account.
-2. **Live identity configuration.** Local fakes prove Google account linking and logout. Dashboard configuration and a real Google callback with the deployed HTTPS origin still need to be verified.
+1. **Production inventory and persistence.** The owner confirmed the live list was empty. After approval, seed demo inventory, book a future interval and confirm the same booking survives a Render redeploy. The rollback timing and deploy-gating drill are still pending.
+2. **Live session follow-up.** The owner verified Google sign-in. Complete live logout and, if demonstrated with an existing local account, verified-email linking.
 3. **Production accessibility.** Repeat the locally verified flow on a real phone and with a spoken screen reader.
 4. **Provider verification.** The booking model was tested with fake responses and with the key absent. If the owner enables the provider, verify the live result using non-personal fixture data, record actual billing usage and confirm the configured model identifier.
 

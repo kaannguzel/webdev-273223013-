@@ -1,6 +1,7 @@
 import test, { describe, it, after } from 'node:test';
 import assert from 'node:assert';
 import crypto from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 
 const runPgTests = process.env.RUN_PG_TESTS === 'true';
 const testDbUrl = process.env.TEST_DATABASE_URL;
@@ -297,6 +298,44 @@ describe('PostgreSQL Integration Tests', { skip: !runPgTests || !testDbUrl }, ()
     } finally {
       await pool.query('DELETE FROM users WHERE google_subject = $1', [fixture]);
       await pool.query('DELETE FROM google_sign_in_attempts WHERE state = $1', [fixture]);
+    }
+  });
+
+  it('7. The optional demo seed fills missing inventory, preserves rows and is safe to rerun', async () => {
+    const { getDb } = await import('../src/db.js');
+    const sql = await readFile(new URL('../seeds/production-demo.sql', import.meta.url), 'utf8');
+    const client = await getDb().connect();
+    try {
+      // Session-local tables isolate this fixture even from other PostgreSQL tests.
+      await client.query(`
+        CREATE TEMP TABLE labs (id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name text UNIQUE NOT NULL);
+        CREATE TEMP TABLE workstations (
+          id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+          lab_id integer NOT NULL REFERENCES labs(id), name text NOT NULL
+        );
+        INSERT INTO labs (name) VALUES ('Exercise 4 Demo Lab'), ('Existing lab');
+        INSERT INTO workstations (lab_id, name) VALUES (1, 'Demo Workstation 1'), (2, 'Existing workstation');
+      `);
+      const readInventory = () => client.query(`
+        SELECT workstations.id, labs.name AS lab, workstations.name
+        FROM workstations JOIN labs ON labs.id = workstations.lab_id
+        ORDER BY workstations.id
+      `);
+      const before = (await readInventory()).rows;
+      await client.query(sql);
+      const first = (await readInventory()).rows;
+      assert.deepStrictEqual(first.slice(0, 2), before);
+      assert.deepStrictEqual(first.slice(2), [
+        { id: 3, lab: 'Exercise 4 Demo Lab', name: 'Demo Workstation 2' },
+      ]);
+      await client.query(sql);
+      assert.deepStrictEqual((await readInventory()).rows, first);
+      assert.deepStrictEqual((await client.query('SELECT id, name FROM labs ORDER BY id')).rows, [
+        { id: 1, name: 'Exercise 4 Demo Lab' },
+        { id: 2, name: 'Existing lab' },
+      ]);
+    } finally {
+      client.release(true);
     }
   });
 });

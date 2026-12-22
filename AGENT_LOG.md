@@ -119,3 +119,9 @@ Mismatch:
 - Checkpoints: Google authorization code, PKCE, signed ID-token validation, verified-email linking, state expiry and replay, password login, and session revocation passed against fake responses. The approved isolated PostgreSQL suite passed 6/6. Chromium completed keyboard-only booking and staff workflows, and measured the slowest loading message at 18.7 ms.
 - Went wrong: The initial TLS test asked PostgreSQL whether the proxy-to-compute connection was encrypted. Neon terminates the client connection at its proxy, so the test was corrected to check the driver's encrypted and certificate-authorized socket. A separate cold connection hit the 2.5-second pool deadline. The pool now allows 10 seconds for a connection while the HTTP health probe keeps its separate three-second deadline. The final rerun passed.
 - Final local result: 61 automated tests passed. Service coverage reached 100% of lines, branches and functions, and overall server-source line coverage reached 90.59%. Exercise 3 passed 18/18. Exercise 4 passed 28/29 locally. Render setup, live Google sign-in, the public URL and review before submission are external checkpoints.
+
+## 2026-12-22 · Exercise 4 live verification and demo inventory
+
+- Confirmed the production HTTPS title, signed-out workstation redirect and database-backed health response. The owner reported successful Google sign-in and an empty production workstation list.
+- Traced production startup to PostgreSQL migrations that create schema without inventory. Prepared a separate transactional demo seed and verified it on session-local tables in the approved isolated PostgreSQL suite. Production execution still requires approval.
+- Recorded the verified live URL and ran the unchanged Exercise 4 checker. It passed 34/34. Live booking, logout and persistence remain owner verification steps until a demo workstation is available.
