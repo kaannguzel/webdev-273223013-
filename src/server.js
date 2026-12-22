@@ -8,6 +8,9 @@ import { checkDatabaseHealth } from './services/health.js';
 import { suggestAvailableBooking } from './services/model.js';
 import { fileURLToPath } from 'node:url';
 import { errorPage, loginPage, workstationsPage } from './views.js';
+import {
+  finishGoogleSignIn, GOOGLE_ATTEMPT_TTL, GOOGLE_CALLBACK_PATH, googleConfig, startGoogleSignIn,
+} from './services/google-auth.js';
 
 export function validateEnv() {
   if (process.env.PORT !== undefined && !/^[1-9]\d{0,4}$/.test(process.env.PORT)) {
@@ -19,10 +22,21 @@ export function validateEnv() {
   if (!process.env.SESSION_SECRET) {
     throw new Error('Missing required environment variable: SESSION_SECRET');
   }
-
+  if (process.env.NODE_ENV === 'production' && process.env.SESSION_SECRET.length < 32) {
+    throw new Error('SESSION_SECRET must have at least 32 characters in production.');
+  }
 }
 
 validateEnv();
+const google = googleConfig(process.env);
+const siteOrigin = google && new URL(google.redirectUri).origin;
+const browserCookie = {
+  path: '/',
+  httpOnly: true,
+  sameSite: 'lax',
+  secure: process.env.NODE_ENV === 'production' || Boolean(google?.secure),
+};
+const googleCookie = { ...browserCookie, path: '/api/auth/google' };
 
 try {
   await initDb();
@@ -38,6 +52,7 @@ app.disable('x-powered-by');
 app.use('/assets', express.static(fileURLToPath(new URL('./public/', import.meta.url))));
 app.use((req, res, next) => {
   res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Referrer-Policy', 'no-referrer');
   next();
 });
 app.use(express.urlencoded({ extended: true }));
@@ -131,6 +146,8 @@ app.use(asyncHandler(async (req, res, next) => {
     if (cookies.has(key)) cookies.set(key, undefined);
     else cookies.set(key, value);
   }
+  req.cookies = cookies;
+
   const sessionId = unsignSessionId(cookies.get('sessionId'));
   if (sessionId) {
     req.user = await validateSession(sessionId);
@@ -139,9 +156,30 @@ app.use(asyncHandler(async (req, res, next) => {
   next();
 }));
 
+// SameSite protects the cookie. Fetch Metadata and the Origin header also
+// prevent cross-site browser submissions to sign-in and write routes.
+app.use((req, res, next) => {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+  const fetchSite = req.get('Sec-Fetch-Site');
+  const origin = req.get('Origin');
+  const expected = siteOrigin || `${req.protocol}://${req.get('Host')}`;
+  if (fetchSite === 'cross-site' || fetchSite === 'same-site'
+      || (origin && origin !== expected && fetchSite !== 'same-origin')) {
+    return res.status(403).send(errorPage('Request blocked', 'Open the application and try that action again.'));
+  }
+  next();
+});
+
+async function establishSession(req, res, user) {
+  const sessionId = await createSessionForUser(user);
+  await destroySession(req.sessionId);
+  res.cookie('sessionId', signSessionId(sessionId), { ...browserCookie, maxAge: 24 * 60 * 60 * 1000 });
+  res.redirect('/workstations');
+}
+
 // Local password sign-in
 app.get('/login', (req, res) => {
-  res.send(loginPage());
+  res.send(loginPage({ google: Boolean(google) }));
 });
 
 app.post('/login', asyncHandler(async (req, res) => {
@@ -150,13 +188,45 @@ app.post('/login', asyncHandler(async (req, res) => {
     ? await authenticateUser(email, password) : null;
 
   if (!user) {
-    return res.status(401).send(loginPage({ message: 'Invalid email or password.' }));
+    return res.status(401).send(loginPage({ message: 'Invalid email or password.', google: Boolean(google) }));
   }
 
-  const sessionId = await createSessionForUser(user);
-  res.cookie('sessionId', signSessionId(sessionId), { path: '/', httpOnly: true });
-  res.redirect('/workstations');
+  return establishSession(req, res, user);
 }));
+
+app.post('/logout', asyncHandler(async (req, res) => {
+  await destroySession(req.sessionId);
+  res.clearCookie('sessionId', browserCookie);
+  res.clearCookie('googleVerifier', googleCookie);
+  res.redirect(303, '/login');
+}));
+
+if (google) {
+  app.post('/api/auth/google', asyncHandler(async (req, res) => {
+    const { authorizationUrl, verifier } = await startGoogleSignIn(google, req.sessionId);
+    res.cookie('googleVerifier', verifier, { ...googleCookie, maxAge: GOOGLE_ATTEMPT_TTL });
+    res.redirect(303, authorizationUrl);
+  }));
+
+  app.get(GOOGLE_CALLBACK_PATH, asyncHandler(async (req, res) => {
+    res.clearCookie('googleVerifier', googleCookie);
+    let user;
+    try {
+      user = await finishGoogleSignIn({
+        config: google,
+        state: req.query.state,
+        verifier: req.cookies.get('googleVerifier'),
+        code: req.query.error ? undefined : req.query.code,
+        sessionId: req.sessionId,
+        currentUser: req.user,
+      });
+    } catch (error) {
+      if (error.status !== 400) throw error;
+      return res.status(400).send(loginPage({ message: error.message, google: true }));
+    }
+    return establishSession(req, res, user);
+  }));
+}
 
 // GET /workstations (AC-9: redirect to login if not signed in)
 app.get('/workstations', asyncHandler(async (req, res) => {
@@ -168,7 +238,7 @@ app.get('/workstations', asyncHandler(async (req, res) => {
   const allLabs = req.user.role === 'staff' ? await getLabsAndWorkstations() : [];
 
   res.send(workstationsPage({
-    day: day || '', user: req.user, labs, allLabs, bookings,
+    day: day || '', user: req.user, labs, allLabs, bookings, google: Boolean(google),
   }));
 }));
 

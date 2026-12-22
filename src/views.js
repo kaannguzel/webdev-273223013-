@@ -32,7 +32,7 @@ function page(title, content, { account = '', layout = '' } = {}) {
 </html>`;
 }
 
-export function loginPage({ message = '' } = {}) {
+export function loginPage({ message = '', google = false } = {}) {
   return page('Sign In', `
     <section class="panel sign-in">
       <h1>Sign in</h1>
@@ -44,7 +44,11 @@ export function loginPage({ message = '' } = {}) {
         <button type="submit">Sign in</button>
         <p class="status-slot" role="status"></p>
       </form>
-
+      ${google ? `
+        <form class="stack" method="POST" action="/api/auth/google" data-navigation="Opening Google sign-in…">
+          <button type="submit" class="secondary">Sign in with Google</button>
+          <p class="status-slot" role="status"></p>
+        </form>` : ''}
     </section>
   `, { layout: 'sign-in-shell' });
 }
@@ -141,7 +145,7 @@ function staffForms(options) {
     </section>`;
 }
 
-export function workstationsPage({ user, day, labs, allLabs, bookings }) {
+export function workstationsPage({ user, day, labs, allLabs, bookings, google }) {
   const workstationOptions = labs.flatMap(lab => lab.workstations.map(ws =>
     `<option value="${ws.id}">${escapeHtml(lab.name)} · ${escapeHtml(ws.name)}</option>`
   )).join('');
@@ -168,7 +172,15 @@ export function workstationsPage({ user, day, labs, allLabs, bookings }) {
         </section>
       </div>
     </div>`, {
-    account: `<div class="account"><span>${escapeHtml(user.email)} · ${escapeHtml(user.role)}</span><a class="button secondary" href="/login">Switch account</a></div>`,
+    account: `<div class="account"><span>${escapeHtml(user.email)} · ${escapeHtml(user.role)}</span>${google ? `<form method="POST" action="/api/auth/google" data-navigation="Opening Google sign-in…">
+        <button type="submit" class="secondary">Link Google account</button>
+        <span class="account-status" role="status"></span>
+      </form>` : ''}
+      <form method="POST" action="/logout" data-navigation="Signing out…">
+        <button type="submit" class="secondary">Sign out</button>
+        <span class="account-status" role="status"></span>
+      </form>
+    </div>`,
     layout: 'workspace',
   });
 }

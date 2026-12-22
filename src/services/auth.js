@@ -1,10 +1,10 @@
 import crypto from 'node:crypto';
-import { findUserByEmail, findUserById } from '../data/users.js';
+import { findUserByEmail, findUserById, PASSWORD_DISABLED } from '../data/users.js';
 import { dbCreateSession, dbGetSessionUser, dbDeleteSession } from '../data/sessions.js';
 
 export async function authenticateUser(email, password) {
   const user = await findUserByEmail(email);
-  if (!user) {
+  if (!user || user.password_hash === PASSWORD_DISABLED) {
     return null;
   }
 

@@ -264,4 +264,39 @@ describe('PostgreSQL Integration Tests', { skip: !runPgTests || !testDbUrl }, ()
     const b2 = await createBooking({ workstation_id: workstationId, user_id: userId, start_time: start2, end_time: end2 });
     assert.ok(b2);
   });
+
+  it('6. TLS stays active and Google sign-in state is consumed once across PostgreSQL connections', async () => {
+    const { getDb, initDb } = await import('../src/db.js');
+    const { consumeGoogleAttempt, saveGoogleAttempt } = await import('../src/data/google-auth.js');
+    const { createGoogleUser, findUserByGoogleSubject } = await import('../src/data/users.js');
+    await initDb();
+    const pool = getDb();
+    // Neon terminates TLS at its proxy. Inspect the driver's socket to the proxy.
+    const client = await pool.connect();
+    try {
+      assert.strictEqual(client.connection.stream.encrypted, true);
+      assert.strictEqual(client.connection.stream.authorized, true);
+    } finally {
+      client.release();
+    }
+
+    const fixture = crypto.randomUUID();
+    const now = Date.now();
+    await saveGoogleAttempt(fixture, 'fixture-browser-binding', now, now + 60_000);
+    try {
+      const attempts = await Promise.all([
+        consumeGoogleAttempt(fixture, 'fixture-browser-binding', now),
+        consumeGoogleAttempt(fixture, 'fixture-browser-binding', now),
+      ]);
+      assert.strictEqual(attempts.filter(Boolean).length, 1);
+      const email = `oauth-${fixture}@example.invalid`;
+      const created = await createGoogleUser(email, fixture);
+      assert.deepStrictEqual(await findUserByGoogleSubject(fixture), created);
+      assert.strictEqual(created.role, 'student');
+      assert.strictEqual(await createGoogleUser(email, fixture), null);
+    } finally {
+      await pool.query('DELETE FROM users WHERE google_subject = $1', [fixture]);
+      await pool.query('DELETE FROM google_sign_in_attempts WHERE state = $1', [fixture]);
+    }
+  });
 });

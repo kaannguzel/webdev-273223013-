@@ -91,7 +91,7 @@ export function initDb() {
         await client.query('BEGIN');
         await client.query('SELECT pg_advisory_xact_lock($1)', [987654321]);
 
-        for (const migration of ['001_init.sql', '002_bookings.sql', '003_sessions.sql']) {
+        for (const migration of ['001_init.sql', '002_bookings.sql', '003_sessions.sql', '004_google_sign_in.sql']) {
           const sql = fs.readFileSync(path.join(process.cwd(), 'migrations', 'pg', migration), 'utf8');
           await client.query(sql);
         }
@@ -134,6 +134,19 @@ export function initDb() {
   const sessionsMigrationPath = path.join(process.cwd(), 'migrations', '003_sessions.sql');
   if (fs.existsSync(sessionsMigrationPath)) {
     db.exec(fs.readFileSync(sessionsMigrationPath, 'utf8'));
+  }
+
+  // Existing SQLite files need the new column exactly once, including on concurrent starts.
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const columns = db.prepare('PRAGMA table_info(users)').all();
+    if (!columns.some(column => column.name === 'google_subject')) {
+      db.exec(fs.readFileSync(path.join(process.cwd(), 'migrations', '004_google_sign_in.sql'), 'utf8'));
+    }
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
   }
 
   const userCountStmt = db.prepare('SELECT COUNT(*) as count FROM users');
