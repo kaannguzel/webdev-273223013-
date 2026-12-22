@@ -1,11 +1,11 @@
 import { getAllLabs, dbCreateLab, dbCreateWorkstation } from '../data/labs.js';
 import { getAllBookings } from '../data/bookings.js';
 
-export function getLabsAndWorkstations() {
+export async function getLabsAndWorkstations() {
   return getAllLabs();
 }
 
-export function getAvailableWorkstations({ day, start_time, end_time }) {
+export async function getAvailableWorkstations({ day, start_time, end_time }) {
   if (day) {
     const parsed = Date.parse(day);
     if (isNaN(parsed)) {
@@ -15,8 +15,8 @@ export function getAvailableWorkstations({ day, start_time, end_time }) {
     }
   }
 
-  const labs = getAllLabs();
-  const bookings = getAllBookings();
+  const labs = await getAllLabs();
+  const bookings = await getAllBookings();
 
   const targetDay = day || new Date().toISOString().split('T')[0];
   const defaultStart = new Date(`${targetDay}T09:00:00Z`);
@@ -45,7 +45,7 @@ export function getAvailableWorkstations({ day, start_time, end_time }) {
   }).filter((lab) => lab.workstations.length > 0);
 }
 
-export function createLab(name, currentUser) {
+export async function createLab(name, currentUser) {
   if (!currentUser) {
     const err = new Error('Unauthorized');
     err.status = 401;
@@ -64,7 +64,7 @@ export function createLab(name, currentUser) {
   return dbCreateLab(name.trim());
 }
 
-export function createWorkstation({ lab_id, name }, currentUser) {
+export async function createWorkstation({ lab_id, name }, currentUser) {
   if (!currentUser) {
     const err = new Error('Unauthorized');
     err.status = 401;

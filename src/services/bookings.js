@@ -7,11 +7,11 @@ import {
   deleteBooking as dbDeleteBooking,
 } from '../data/bookings.js';
 
-export function getUserBookings(userId) {
+export async function getUserBookings(userId) {
   return getBookingsByUser(userId);
 }
 
-export function getBookings(currentUser) {
+export async function getBookings(currentUser) {
   if (!currentUser) {
     const err = new Error('Unauthorized');
     err.status = 401;
@@ -28,7 +28,7 @@ export function getBookings(currentUser) {
   throw err;
 }
 
-export function createBooking({ workstation_id, user_id, start_time, end_time }) {
+export async function createBooking({ workstation_id, user_id, start_time, end_time }) {
   const start = new Date(start_time);
   const end = new Date(end_time);
   const now = new Date();
@@ -48,7 +48,7 @@ export function createBooking({ workstation_id, user_id, start_time, end_time })
   }
 
   // Rule 3: overlapping booking for the same workstation must be refused
-  const existingBookings = getBookingsForWorkstation(workstation_id);
+  const existingBookings = await getBookingsForWorkstation(workstation_id);
   for (const existing of existingBookings) {
     const exStart = new Date(existing.start_time);
     const exEnd = new Date(existing.end_time);
@@ -64,8 +64,8 @@ export function createBooking({ workstation_id, user_id, start_time, end_time })
   return dbCreateBooking({ workstation_id, user_id, start_time, end_time });
 }
 
-export function cancelBooking(bookingId, currentUser) {
-  const booking = getBookingById(bookingId);
+export async function cancelBooking(bookingId, currentUser) {
+  const booking = await getBookingById(bookingId);
   if (!booking) {
     const err = new Error('Booking not found');
     err.status = 404;
@@ -79,6 +79,6 @@ export function cancelBooking(bookingId, currentUser) {
     throw err;
   }
 
-  dbDeleteBooking(bookingId);
+  await dbDeleteBooking(bookingId);
   return true;
 }

@@ -10,6 +10,7 @@ if (fs.existsSync(testDbPath)) {
 }
 process.env.DB_PATH = testDbPath;
 process.env.NODE_ENV = 'test';
+process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-session-secret';
 
 const { app } = await import('../src/server.js');
 const { getDb } = await import('../src/db.js');
@@ -24,7 +25,7 @@ if (fs.existsSync(sessionsMigrationPath)) {
   getDb().exec(fs.readFileSync(sessionsMigrationPath, 'utf8'));
 }
 
-const { authenticateUser, getUserById } = await import('../src/services/auth.js');
+const { authenticateUser, getUserById, createSessionForUser, validateSession, destroySession } = await import('../src/services/auth.js');
 
 let server;
 let baseUrl;
@@ -114,21 +115,33 @@ describe('Slice 1: Sign-in and Workstations List', () => {
     assert.strictEqual(html.includes('Workstation 2'), false);
   });
 
-  it('Authentication and user lookup edge cases for 100% service coverage', () => {
+  it('Authentication and user lookup edge cases for 100% service coverage', async () => {
     // Non-existent email
-    const noUser = authenticateUser('nonexistent@university.edu', 'password123');
+    const noUser = await authenticateUser('nonexistent@university.edu', 'password123');
     assert.strictEqual(noUser, null);
 
     // Wrong password
-    const wrongPass = authenticateUser('student@university.edu', 'wrongpassword');
+    const wrongPass = await authenticateUser('student@university.edu', 'wrongpassword');
     assert.strictEqual(wrongPass, null);
 
     // getUserById
-    const user = getUserById(1);
+    const user = await getUserById(1);
     assert.ok(user);
     assert.strictEqual(user.email, 'student@university.edu');
 
-    // Invalid login via HTTP endpoint
-    // We can also test POST /login with bad credentials
+    // Session edge cases (validateSession with null, createSessionForUser, destroySession, expired session)
+    assert.strictEqual(await validateSession(null), null);
+    const sid = await createSessionForUser(user);
+    const sessionUser = await validateSession(sid);
+    assert.ok(sessionUser);
+
+    // Expired session test
+    const expiredSid = 'expired-session-id';
+    const expiredDate = new Date(Date.now() - 3600000).toISOString();
+    getDb().prepare('INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)').run(expiredSid, user.id, expiredDate);
+    assert.strictEqual(await validateSession(expiredSid), null);
+
+    await destroySession(sid);
+    await destroySession(null);
   });
 });

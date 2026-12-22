@@ -10,6 +10,7 @@ if (fs.existsSync(testDbPath)) {
 }
 process.env.DB_PATH = testDbPath;
 process.env.NODE_ENV = 'test';
+process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-session-secret';
 
 const { initDb, getDb } = await import('../src/db.js');
 initDb();
@@ -25,6 +26,7 @@ if (fs.existsSync(sessionsMigrationPath)) {
 }
 
 const { app } = await import('../src/server.js');
+const { createLab, createWorkstation, getAvailableWorkstations } = await import('../src/services/labs.js');
 
 let server;
 let baseUrl;
@@ -191,5 +193,49 @@ describe('Slice 3: AC-2, AC-7, AC-8 Tests', () => {
     const staffHtml = await staffViewRes.text();
     assert.ok(staffHtml.includes('2026-12-10'));
     assert.ok(staffHtml.includes('2026-12-11'));
+  });
+
+  it('createLab and createWorkstation service edge cases (401, 403, 400)', async () => {
+    // Unauthenticated createLab
+    await assert.rejects(async () => {
+      await createLab('Lab', null);
+    }, (err) => err.status === 401);
+
+    // Student role createLab
+    await assert.rejects(async () => {
+      await createLab('Lab', { id: 1, role: 'student' });
+    }, (err) => err.status === 403);
+
+    // Empty lab name
+    await assert.rejects(async () => {
+      await createLab('', { id: 10, role: 'staff' });
+    }, (err) => err.status === 400);
+
+    // Unauthenticated createWorkstation
+    await assert.rejects(async () => {
+      await createWorkstation({ lab_id: 1, name: 'WS' }, null);
+    }, (err) => err.status === 401);
+
+    // Student role createWorkstation
+    await assert.rejects(async () => {
+      await createWorkstation({ lab_id: 1, name: 'WS' }, { id: 1, role: 'student' });
+    }, (err) => err.status === 403);
+
+    // Missing workstation name or lab_id
+    await assert.rejects(async () => {
+      await createWorkstation({ lab_id: 1, name: '' }, { id: 10, role: 'staff' });
+    }, (err) => err.status === 400);
+
+    await assert.rejects(async () => {
+      await createWorkstation({ lab_id: null, name: 'WS' }, { id: 10, role: 'staff' });
+    }, (err) => err.status === 400);
+  });
+
+  it('getAvailableWorkstations with explicit start_time and end_time', async () => {
+    const available = await getAvailableWorkstations({
+      start_time: '2026-12-20T10:00:00Z',
+      end_time: '2026-12-20T12:00:00Z'
+    });
+    assert.ok(Array.isArray(available));
   });
 });

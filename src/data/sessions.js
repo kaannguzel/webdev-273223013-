@@ -1,27 +1,31 @@
-import { getDb } from '../db.js';
+import { get, all, run, isPostgres } from '../db.js';
 
-export function dbCreateSession(id, user_id, expires_at) {
-  const db = getDb();
-  const stmt = db.prepare('INSERT OR REPLACE INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)');
-  stmt.run(id, user_id, expires_at);
+export async function dbCreateSession(id, user_id, expires_at) {
+  if (isPostgres()) {
+    await run(
+      'INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET user_id = EXCLUDED.user_id, expires_at = EXCLUDED.expires_at',
+      [id, user_id, expires_at]
+    );
+  } else {
+    await run('INSERT OR REPLACE INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)', [id, user_id, expires_at]);
+  }
 }
 
-export function dbGetSessionUser(id) {
-  const db = getDb();
-  const stmt = db.prepare(`
+export async function dbGetSessionUser(id) {
+  const row = await get(`
     SELECT u.id, u.email, u.role, s.expires_at
     FROM sessions s
     JOIN users u ON s.user_id = u.id
     WHERE s.id = ?
-  `);
-  const row = stmt.get(id);
+  `, [id]);
+
   if (!row) {
     return null;
   }
 
   const expiresAt = new Date(row.expires_at);
   if (isNaN(expiresAt.getTime()) || expiresAt <= new Date()) {
-    db.prepare('DELETE FROM sessions WHERE id = ?').run(id);
+    await run('DELETE FROM sessions WHERE id = ?', [id]);
     return null;
   }
 
@@ -32,8 +36,6 @@ export function dbGetSessionUser(id) {
   };
 }
 
-export function dbDeleteSession(id) {
-  const db = getDb();
-  const stmt = db.prepare('DELETE FROM sessions WHERE id = ?');
-  stmt.run(id);
+export async function dbDeleteSession(id) {
+  await run('DELETE FROM sessions WHERE id = ?', [id]);
 }

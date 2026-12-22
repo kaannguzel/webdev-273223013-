@@ -1,13 +1,9 @@
-import { getDb } from '../db.js';
+import { get } from '../db.js';
 
-export function findUserByEmail(email) {
-  const db = getDb();
-  const stmt = db.prepare('SELECT id, email, password_hash, role FROM users WHERE email = ?');
-  return stmt.get(email);
+export async function findUserByEmail(email) {
+  return get('SELECT id, email, password_hash, role FROM users WHERE email = ?', [email]);
 }
 
-export function findUserById(id) {
-  const db = getDb();
-  const stmt = db.prepare('SELECT id, email, role FROM users WHERE id = ?');
-  return stmt.get(id);
+export async function findUserById(id) {
+  return get('SELECT id, email, role FROM users WHERE id = ?', [id]);
 }

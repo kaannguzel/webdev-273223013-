@@ -11,6 +11,7 @@ if (fs.existsSync(testDbPath)) {
 }
 process.env.DB_PATH = testDbPath;
 process.env.NODE_ENV = 'test';
+process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-session-secret';
 
 const { initDb, getDb } = await import('../src/db.js');
 initDb();

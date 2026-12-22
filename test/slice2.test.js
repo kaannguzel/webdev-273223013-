@@ -11,6 +11,7 @@ if (fs.existsSync(testDbPath)) {
 }
 process.env.DB_PATH = testDbPath;
 process.env.NODE_ENV = 'test';
+process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-session-secret';
 
 const { initDb, getDb } = await import('../src/db.js');
 initDb();
@@ -25,7 +26,7 @@ if (fs.existsSync(sessionsMigrationPath)) {
   getDb().exec(fs.readFileSync(sessionsMigrationPath, 'utf8'));
 }
 
-const { createBooking, cancelBooking } = await import('../src/services/bookings.js');
+const { createBooking, cancelBooking, getBookings } = await import('../src/services/bookings.js');
 const { app } = await import('../src/server.js');
 
 let server;
@@ -66,13 +67,13 @@ describe('Slice 2: Booking Service Rules (Direct Service Tests)', () => {
   const userId1 = 1;
   const userId2 = 2;
 
-  it('AC-12 & service rule: start time in the past throws 422', () => {
+  it('AC-12 & service rule: start time in the past throws 422', async () => {
     const pastStart = new Date(Date.now() - 3600000).toISOString();
     const futureEnd = new Date(Date.now() + 3600000).toISOString();
 
-    assert.throws(
-      () => {
-        createBooking({
+    await assert.rejects(
+      async () => {
+        await createBooking({
           workstation_id: workstationId,
           user_id: userId1,
           start_time: pastStart,
@@ -83,13 +84,13 @@ describe('Slice 2: Booking Service Rules (Direct Service Tests)', () => {
     );
   });
 
-  it('AC-14 & service rule: end time not after start time throws 422', () => {
+  it('AC-14 & service rule: end time not after start time throws 422', async () => {
     const futureStart = new Date(Date.now() + 3600000).toISOString();
     const futureEndBeforeStart = new Date(Date.now() + 1800000).toISOString();
 
-    assert.throws(
-      () => {
-        createBooking({
+    await assert.rejects(
+      async () => {
+        await createBooking({
           workstation_id: workstationId,
           user_id: userId1,
           start_time: futureStart,
@@ -100,11 +101,11 @@ describe('Slice 2: Booking Service Rules (Direct Service Tests)', () => {
     );
   });
 
-  it('AC-12: valid future booking is created successfully via service', () => {
+  it('AC-12: valid future booking is created successfully via service', async () => {
     const start = new Date(Date.now() + 86400000).toISOString();
     const end = new Date(Date.now() + 90000000).toISOString();
 
-    const booking = createBooking({
+    const booking = await createBooking({
       workstation_id: workstationId,
       user_id: userId1,
       start_time: start,
@@ -115,11 +116,11 @@ describe('Slice 2: Booking Service Rules (Direct Service Tests)', () => {
     assert.strictEqual(booking.user_id, userId1);
   });
 
-  it('AC-13 & service rule: overlapping booking throws 409', () => {
+  it('AC-13 & service rule: overlapping booking throws 409', async () => {
     const start = new Date(Date.now() + 172800000).toISOString();
     const end = new Date(Date.now() + 176400000).toISOString();
 
-    createBooking({
+    await createBooking({
       workstation_id: workstationId,
       user_id: userId1,
       start_time: start,
@@ -129,9 +130,9 @@ describe('Slice 2: Booking Service Rules (Direct Service Tests)', () => {
     const overlapStart = new Date(new Date(start).getTime() + 1800000).toISOString();
     const overlapEnd = new Date(new Date(end).getTime() + 1800000).toISOString();
 
-    assert.throws(
-      () => {
-        createBooking({
+    await assert.rejects(
+      async () => {
+        await createBooking({
           workstation_id: workstationId,
           user_id: userId2,
           start_time: overlapStart,
@@ -142,34 +143,50 @@ describe('Slice 2: Booking Service Rules (Direct Service Tests)', () => {
     );
   });
 
-  it('AC-17 & service rule: non-owner cancellation throws 403', () => {
+  it('AC-17 & service rule: non-owner cancellation throws 403', async () => {
     const start = new Date(Date.now() + 259200000).toISOString();
     const end = new Date(Date.now() + 262800000).toISOString();
 
-    const booking = createBooking({
+    const booking = await createBooking({
       workstation_id: workstationId,
       user_id: userId1,
       start_time: start,
       end_time: end,
     });
 
-    assert.throws(
-      () => {
-        cancelBooking(booking.id, { id: userId2, email: 'other@university.edu' });
+    await assert.rejects(
+      async () => {
+        await cancelBooking(booking.id, { id: userId2, email: 'other@university.edu' });
       },
       (err) => err.status === 403
     );
 
-    const success = cancelBooking(booking.id, { id: userId1, email: 'student@university.edu' });
+    const success = await cancelBooking(booking.id, { id: userId1, email: 'student@university.edu' });
     assert.strictEqual(success, true);
   });
 
-  it('Cancel non-existent booking throws 404', () => {
-    assert.throws(
-      () => {
-        cancelBooking(999999, { id: userId1, email: 'student@university.edu' });
+  it('Cancel non-existent booking throws 404', async () => {
+    await assert.rejects(
+      async () => {
+        await cancelBooking(999999, { id: userId1, email: 'student@university.edu' });
       },
       (err) => err.status === 404
+    );
+  });
+
+  it('getBookings service edge cases: unauthenticated (401) and forbidden role (403)', async () => {
+    await assert.rejects(
+      async () => {
+        await getBookings(null);
+      },
+      (err) => err.status === 401
+    );
+
+    await assert.rejects(
+      async () => {
+        await getBookings({ id: 1, role: 'unknown' });
+      },
+      (err) => err.status === 403
     );
   });
 });

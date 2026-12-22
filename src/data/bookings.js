@@ -1,46 +1,45 @@
-import { getDb } from '../db.js';
+import { get, all, run, isPostgres } from '../db.js';
 
-export function createBooking({ workstation_id, user_id, start_time, end_time }) {
-  const db = getDb();
-  const stmt = db.prepare(
-    'INSERT INTO bookings (workstation_id, user_id, start_time, end_time) VALUES (?, ?, ?, ?)'
-  );
-  const result = stmt.run(workstation_id, user_id, start_time, end_time);
-  return {
-    id: result.lastInsertRowid,
-    workstation_id,
-    user_id,
-    start_time,
-    end_time,
-  };
+export async function createBooking({ workstation_id, user_id, start_time, end_time }) {
+  const sql = isPostgres()
+    ? 'INSERT INTO bookings (workstation_id, user_id, start_time, end_time) VALUES (?, ?, ?, ?) RETURNING id'
+    : 'INSERT INTO bookings (workstation_id, user_id, start_time, end_time) VALUES (?, ?, ?, ?)';
+
+  try {
+    const result = await run(sql, [workstation_id, user_id, start_time, end_time]);
+    return {
+      id: result.lastInsertRowid,
+      workstation_id,
+      user_id,
+      start_time,
+      end_time,
+    };
+  } catch (err) {
+    if (err.code === '23P01' || (err.message && err.message.includes('exclude_overlapping_bookings'))) {
+      const conflictErr = new Error('Booking overlaps with an existing booking');
+      conflictErr.status = 409;
+      throw conflictErr;
+    }
+    throw err;
+  }
 }
 
-export function getBookingById(id) {
-  const db = getDb();
-  const stmt = db.prepare('SELECT * FROM bookings WHERE id = ?');
-  return stmt.get(id);
+export async function getBookingById(id) {
+  return get('SELECT * FROM bookings WHERE id = ?', [id]);
 }
 
-export function getBookingsByUser(user_id) {
-  const db = getDb();
-  const stmt = db.prepare('SELECT * FROM bookings WHERE user_id = ?');
-  return stmt.all(user_id);
+export async function getBookingsByUser(user_id) {
+  return all('SELECT * FROM bookings WHERE user_id = ?', [user_id]);
 }
 
-export function getBookingsForWorkstation(workstation_id) {
-  const db = getDb();
-  const stmt = db.prepare('SELECT * FROM bookings WHERE workstation_id = ?');
-  return stmt.all(workstation_id);
+export async function getBookingsForWorkstation(workstation_id) {
+  return all('SELECT * FROM bookings WHERE workstation_id = ?', [workstation_id]);
 }
 
-export function getAllBookings() {
-  const db = getDb();
-  const stmt = db.prepare('SELECT * FROM bookings');
-  return stmt.all();
+export async function getAllBookings() {
+  return all('SELECT * FROM bookings');
 }
 
-export function deleteBooking(id) {
-  const db = getDb();
-  const stmt = db.prepare('DELETE FROM bookings WHERE id = ?');
-  stmt.run(id);
+export async function deleteBooking(id) {
+  await run('DELETE FROM bookings WHERE id = ?', [id]);
 }

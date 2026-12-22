@@ -9,7 +9,7 @@ import { initDb, getDb } from "../src/db.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-initDb();
+await initDb();
 const bookingsMigrationPath = path.join(__dirname, "../migrations/002_bookings.sql");
 if (fs.existsSync(bookingsMigrationPath)) {
   getDb().exec(fs.readFileSync(bookingsMigrationPath, "utf8"));
@@ -24,12 +24,12 @@ const rl = readline.createInterface({
   crlfDelay: Infinity,
 });
 
-function getAuthenticatedUser() {
+async function getAuthenticatedUser() {
   const sessionId = process.env.MCP_SESSION_ID || process.env.SESSION_ID || process.env.TOKEN;
   return validateSession(sessionId);
 }
 
-rl.on("line", (line) => {
+rl.on("line", async (line) => {
   if (!line.trim()) return;
 
   try {
@@ -152,7 +152,7 @@ rl.on("line", (line) => {
     } else if (message.method === "tools/call") {
       const toolName = message.params?.name;
       const args = message.params?.arguments || {};
-      const user = getAuthenticatedUser();
+      const user = await getAuthenticatedUser();
 
       const lecturesPath = path.join(__dirname, "lectures.json");
       const lectures = JSON.parse(
@@ -235,7 +235,7 @@ rl.on("line", (line) => {
         }
 
         try {
-          const available = getAvailableWorkstations({
+          const available = await getAvailableWorkstations({
             day: args.day,
             start_time: args.start_time,
             end_time: args.end_time,
@@ -285,7 +285,7 @@ rl.on("line", (line) => {
         }
 
         try {
-          const bookings = getUserBookings(user.id);
+          const bookings = await getUserBookings(user.id);
           const text = bookings
             .map(
               (b) =>
@@ -330,7 +330,7 @@ rl.on("line", (line) => {
 
         try {
           // Trusted identity: ignore any user_id supplied in arguments to prevent impersonation
-          const booking = createBooking({
+          const booking = await createBooking({
             workstation_id: args.workstation_id,
             user_id: user.id,
             start_time: args.start_time,
