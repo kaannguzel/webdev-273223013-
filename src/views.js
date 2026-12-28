@@ -74,7 +74,21 @@ function workstationList(labs) {
     </li>`).join('')}</ul>`;
 }
 
+function bookingTime(value, localize, prefix = '') {
+  const timestamp = value instanceof Date ? value.toISOString() : value;
+  const label = escapeHtml(timestamp);
+  // An offset is required to localize older SQLite text without guessing its time zone.
+  if (localize && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/i.test(timestamp)) {
+    const instant = new Date(timestamp);
+    if (!Number.isNaN(instant.getTime())) {
+      return `<span>${prefix}<time datetime="${instant.toISOString()}">${label}</time></span>`;
+    }
+  }
+  return `<span>${prefix}${label}</span>`;
+}
+
 function bookingList(bookings, user) {
+  const localize = user.role === 'student';
   return `
     <p id="noBookings" class="empty" ${bookings.length ? 'hidden' : ''}>
       ${user.role === 'staff' ? 'No bookings yet. New student bookings will appear here.' : 'No bookings yet. Use the form above to reserve a workstation.'}
@@ -84,8 +98,8 @@ function bookingList(bookings, user) {
         <div>
           <strong>Workstation ID: ${booking.workstation_id}</strong>
           ${user.role === 'staff' ? `<span>User ID: ${booking.user_id}</span>` : ''}
-          <span>${escapeHtml(booking.start_time instanceof Date ? booking.start_time.toISOString() : booking.start_time)}</span>
-          <span>to ${escapeHtml(booking.end_time instanceof Date ? booking.end_time.toISOString() : booking.end_time)}</span>
+          ${bookingTime(booking.start_time, localize)}
+          ${bookingTime(booking.end_time, localize, 'to ')}
         </div>
         ${user.role === 'student' && booking.user_id === user.id ? '<button type="button" class="secondary cancel-btn">Cancel booking</button>' : ''}
       </li>`).join('')}</ul>`;

@@ -38,6 +38,15 @@ function localTime(id) {
   return new Date(document.getElementById(id).value);
 }
 
+const bookingTimeFormat = new Intl.DateTimeFormat(undefined, {
+  dateStyle: 'short', timeStyle: 'short',
+});
+
+function displayBookingTime(element) {
+  const instant = new Date(element.dateTime);
+  if (!Number.isNaN(instant.getTime())) element.textContent = bookingTimeFormat.format(instant);
+}
+
 function appendBooking(booking) {
   const item = document.createElement('li');
   item.dataset.bookingId = booking.id;
@@ -45,9 +54,14 @@ function appendBooking(booking) {
   const label = document.createElement('strong');
   label.textContent = `Workstation ID: ${booking.workstation_id}`;
   details.append(label);
-  for (const time of [booking.start_time, `to ${booking.end_time}`]) {
+  for (const [timestamp, prefix] of [[booking.start_time, ''], [booking.end_time, 'to ']]) {
     const line = document.createElement('span');
-    line.textContent = time;
+    const time = document.createElement('time');
+    time.dateTime = timestamp;
+    time.textContent = timestamp;
+    displayBookingTime(time);
+    line.textContent = prefix;
+    line.append(time);
     details.append(line);
   }
   const cancel = document.createElement('button');
@@ -83,6 +97,7 @@ if (bookingForm) {
   });
 
   const list = document.getElementById('bookingsList');
+  for (const time of list.querySelectorAll('time[datetime]')) displayBookingTime(time);
   list.addEventListener('click', async event => {
     const button = event.target.closest('.cancel-btn');
     if (!button || !window.confirm('Cancel this booking?')) return;
