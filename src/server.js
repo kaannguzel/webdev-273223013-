@@ -69,10 +69,19 @@ function acceptsJson(req) {
     || req.path.startsWith('/bookings') || req.path === '/health' || req.path === '/suggestions';
 }
 
+const bookingErrorStatuses = new Map([
+  ['BOOKING_UNAUTHENTICATED', 401],
+  ['BOOKING_FORBIDDEN', 403],
+  ['BOOKING_NOT_FOUND', 404],
+  ['BOOKING_CONFLICT', 409],
+  ['BOOKING_INVALID_START', 422],
+  ['BOOKING_INVALID_END', 422],
+]);
+
 export function errorHandler(err, req, res, next) {
   if (res.headersSent) return next(err);
 
-  const statusValue = Number(err.status || err.statusCode || 500);
+  const statusValue = bookingErrorStatuses.get(err.code) ?? Number(err.status || err.statusCode || 500);
   const status = Number.isInteger(statusValue) && statusValue >= 400 && statusValue <= 599
     ? statusValue : 500;
   const message = err.type === 'entity.parse.failed' ? 'The request contains invalid JSON.'

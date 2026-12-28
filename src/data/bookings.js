@@ -17,7 +17,7 @@ export async function createBooking({ workstation_id, user_id, start_time, end_t
   } catch (err) {
     if (err.code === '23P01' || (err.message && err.message.includes('exclude_overlapping_bookings'))) {
       const conflictErr = new Error('Booking overlaps with an existing booking');
-      conflictErr.status = 409;
+      conflictErr.code = 'BOOKING_CONFLICT';
       throw conflictErr;
     }
     throw err;
