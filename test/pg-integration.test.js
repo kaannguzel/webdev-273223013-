@@ -178,7 +178,7 @@ describe('PostgreSQL Integration Tests', { skip: !runPgTests || !testDbUrl }, ()
     assert.strictEqual(success, true);
   });
 
-  it('4. Real concurrent overlapping booking test using Promise.allSettled and SQLSTATE 23P01 constraint test', async () => {
+  it('4. R4: concurrent overlaps return a booking conflict and PostgreSQL enforces SQLSTATE 23P01', async () => {
     const { initDb, getDb } = await import('../src/db.js');
     await initDb();
     const pool = getDb();
@@ -198,6 +198,15 @@ describe('PostgreSQL Integration Tests', { skip: !runPgTests || !testDbUrl }, ()
     const u2Id = userRes2.rows[0].id;
 
     const { createBooking } = await import('../src/services/bookings.js');
+    const { createBooking: insertBooking } = await import('../src/data/bookings.js');
+
+    function bookingConflict(error) {
+      assert.strictEqual(error.code, 'BOOKING_CONFLICT');
+      assert.strictEqual(error.message, 'Booking overlaps with an existing booking');
+      assert.ok(!('status' in error));
+      assert.ok(!('statusCode' in error));
+      return true;
+    }
 
     const start = new Date(Date.now() + 100000000).toISOString();
     const end = new Date(Date.now() + 104000000).toISOString();
@@ -213,7 +222,7 @@ describe('PostgreSQL Integration Tests', { skip: !runPgTests || !testDbUrl }, ()
 
     assert.strictEqual(fulfilled.length, 1);
     assert.strictEqual(rejected.length, 1);
-    assert.strictEqual(rejected[0].reason.status, 409);
+    bookingConflict(rejected[0].reason);
 
     const countRes = await pool.query('SELECT COUNT(*) as count FROM bookings WHERE workstation_id = $1', [workstationId]);
     assert.strictEqual(parseInt(countRes.rows[0].count, 10), 1);
@@ -221,6 +230,10 @@ describe('PostgreSQL Integration Tests', { skip: !runPgTests || !testDbUrl }, ()
     // 4b. Direct PostgreSQL constraint test verifying SQLSTATE 23P01 for overlapping inserts
     const start2 = new Date(Date.now() + 101000000).toISOString();
     const end2 = new Date(Date.now() + 103000000).toISOString();
+    await assert.rejects(() => insertBooking({
+      workstation_id: workstationId, user_id: u1Id, start_time: start2, end_time: end2,
+    }), bookingConflict);
+
     let sqlState23P01Triggered = false;
     try {
       await pool.query(

@@ -62,12 +62,26 @@ after(async () => {
   });
 });
 
+function bookingError(code, message) {
+  return (error) => {
+    assert.strictEqual(error.code, code);
+    assert.strictEqual(error.message, message);
+    assert.ok(!('status' in error));
+    assert.ok(!('statusCode' in error));
+    return true;
+  };
+}
+
+function bookingCount() {
+  return getDb().prepare('SELECT COUNT(*) AS count FROM bookings').get().count;
+}
+
 describe('Slice 2: Booking Service Rules (Direct Service Tests)', () => {
   const workstationId = 1;
   const userId1 = 1;
   const userId2 = 2;
 
-  it('AC-12 & service rule: start time in the past throws 422', async () => {
+  it('AC-12 & R4: start time in the past throws a booking error', async () => {
     const pastStart = new Date(Date.now() - 3600000).toISOString();
     const futureEnd = new Date(Date.now() + 3600000).toISOString();
 
@@ -80,11 +94,11 @@ describe('Slice 2: Booking Service Rules (Direct Service Tests)', () => {
           end_time: futureEnd,
         });
       },
-      (err) => err.status === 422
+      bookingError('BOOKING_INVALID_START', 'Start time must be in the future')
     );
   });
 
-  it('AC-14 & service rule: end time not after start time throws 422', async () => {
+  it('AC-14 & R4: end time not after start time throws a booking error', async () => {
     const futureStart = new Date(Date.now() + 3600000).toISOString();
     const futureEndBeforeStart = new Date(Date.now() + 1800000).toISOString();
 
@@ -97,7 +111,7 @@ describe('Slice 2: Booking Service Rules (Direct Service Tests)', () => {
           end_time: futureEndBeforeStart,
         });
       },
-      (err) => err.status === 422
+      bookingError('BOOKING_INVALID_END', 'End time must be after start time')
     );
   });
 
@@ -116,7 +130,7 @@ describe('Slice 2: Booking Service Rules (Direct Service Tests)', () => {
     assert.strictEqual(booking.user_id, userId1);
   });
 
-  it('AC-13 & service rule: overlapping booking throws 409', async () => {
+  it('AC-13 & R4: overlapping booking throws a booking conflict', async () => {
     const start = new Date(Date.now() + 172800000).toISOString();
     const end = new Date(Date.now() + 176400000).toISOString();
 
@@ -139,11 +153,11 @@ describe('Slice 2: Booking Service Rules (Direct Service Tests)', () => {
           end_time: overlapEnd,
         });
       },
-      (err) => err.status === 409
+      bookingError('BOOKING_CONFLICT', 'Booking overlaps with an existing booking')
     );
   });
 
-  it('AC-17 & service rule: non-owner cancellation throws 403', async () => {
+  it('AC-17 & R4: non-owner cancellation throws a forbidden booking error', async () => {
     const start = new Date(Date.now() + 259200000).toISOString();
     const end = new Date(Date.now() + 262800000).toISOString();
 
@@ -158,35 +172,37 @@ describe('Slice 2: Booking Service Rules (Direct Service Tests)', () => {
       async () => {
         await cancelBooking(booking.id, { id: userId2, email: 'other@university.edu' });
       },
-      (err) => err.status === 403
+      bookingError('BOOKING_FORBIDDEN', "Forbidden: cannot cancel another student's booking")
     );
 
     const success = await cancelBooking(booking.id, { id: userId1, email: 'student@university.edu' });
     assert.strictEqual(success, true);
   });
 
-  it('Cancel non-existent booking throws 404', async () => {
+  it('R4: canceling a nonexistent booking throws a booking not-found error', async () => {
     await assert.rejects(
       async () => {
         await cancelBooking(999999, { id: userId1, email: 'student@university.edu' });
       },
-      (err) => err.status === 404
+      bookingError('BOOKING_NOT_FOUND', 'Booking not found')
     );
   });
 
-  it('getBookings service edge cases: unauthenticated (401) and forbidden role (403)', async () => {
+  it('R4: getBookings rejects a missing user with an unauthenticated booking error', async () => {
     await assert.rejects(
       async () => {
         await getBookings(null);
       },
-      (err) => err.status === 401
+      bookingError('BOOKING_UNAUTHENTICATED', 'Unauthorized')
     );
+  });
 
+  it('R4: getBookings rejects an unsupported role with a forbidden booking error', async () => {
     await assert.rejects(
       async () => {
         await getBookings({ id: 1, role: 'unknown' });
       },
-      (err) => err.status === 403
+      bookingError('BOOKING_FORBIDDEN', 'Forbidden')
     );
   });
 });
@@ -203,6 +219,7 @@ describe('Slice 2: API Endpoints & Acceptance Criteria', () => {
   }
 
   it('AC-15: A signed-out visitor who tries to create a booking receives 401 and no booking is created', async () => {
+    const countBefore = bookingCount();
     const start = new Date(Date.now() + 500000000).toISOString();
     const end = new Date(Date.now() + 503600000).toISOString();
 
@@ -213,9 +230,12 @@ describe('Slice 2: API Endpoints & Acceptance Criteria', () => {
     });
 
     assert.strictEqual(res.status, 401);
+    assert.deepStrictEqual(await res.json(), { error: 'Unauthorized' });
+    assert.strictEqual(bookingCount(), countBefore);
   });
 
   it('AC-14: A request with an invalid time range, where the end is not after the start, is refused with 422 and no booking is created', async () => {
+    const countBefore = bookingCount();
     const cookie = await login('student@university.edu', 'password123');
     const start = new Date(Date.now() + 500000000).toISOString();
     const endBeforeStart = new Date(Date.now() + 400000000).toISOString();
@@ -230,6 +250,26 @@ describe('Slice 2: API Endpoints & Acceptance Criteria', () => {
     });
 
     assert.strictEqual(res.status, 422);
+    assert.deepStrictEqual(await res.json(), { error: 'End time must be after start time' });
+    assert.strictEqual(bookingCount(), countBefore);
+  });
+
+  it('R4: POST /bookings preserves the 422 response for a past start time', async () => {
+    const countBefore = bookingCount();
+    const cookie = await login('student@university.edu', 'password123');
+    const res = await fetch(`${baseUrl}/bookings`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({
+        workstation_id: 1,
+        start_time: new Date(Date.now() - 3600000).toISOString(),
+        end_time: new Date(Date.now() + 3600000).toISOString(),
+      }),
+    });
+
+    assert.strictEqual(res.status, 422);
+    assert.deepStrictEqual(await res.json(), { error: 'Start time must be in the future' });
+    assert.strictEqual(bookingCount(), countBefore);
   });
 
   it('AC-3 & AC-12: A signed-in student can create a booking for an existing workstation with a valid future start and end time, and the booking is stored in the database', async () => {
@@ -249,7 +289,10 @@ describe('Slice 2: API Endpoints & Acceptance Criteria', () => {
     assert.strictEqual(res.status, 201);
     const data = await res.json();
     assert.ok(data.id);
-    assert.strictEqual(data.workstation_id, 1);
+    assert.deepStrictEqual(data, {
+      id: data.id, workstation_id: 1, user_id: 1, start_time: start, end_time: end,
+    });
+    assert.deepStrictEqual({ ...getDb().prepare('SELECT * FROM bookings WHERE id = ?').get(data.id) }, data);
   });
 
   it('AC-4 & AC-13: A booking that overlaps an existing booking for the same workstation is refused with 409, and no second booking row is created', async () => {
@@ -257,7 +300,7 @@ describe('Slice 2: API Endpoints & Acceptance Criteria', () => {
     const start = new Date(Date.now() + 700000000).toISOString();
     const end = new Date(Date.now() + 703600000).toISOString();
 
-    await fetch(`${baseUrl}/bookings`, {
+    const createRes = await fetch(`${baseUrl}/bookings`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -265,6 +308,8 @@ describe('Slice 2: API Endpoints & Acceptance Criteria', () => {
       },
       body: JSON.stringify({ workstation_id: 1, start_time: start, end_time: end }),
     });
+    assert.strictEqual(createRes.status, 201);
+    const countBeforeOverlap = bookingCount();
 
     const overlapStart = new Date(new Date(start).getTime() + 1800000).toISOString();
     const overlapEnd = new Date(new Date(end).getTime() + 1800000).toISOString();
@@ -279,6 +324,8 @@ describe('Slice 2: API Endpoints & Acceptance Criteria', () => {
     });
 
     assert.strictEqual(res.status, 409);
+    assert.deepStrictEqual(await res.json(), { error: 'Booking overlaps with an existing booking' });
+    assert.strictEqual(bookingCount(), countBeforeOverlap);
   });
 
   it('AC-5 & AC-16: A student can cancel their own booking and receives 204, and the booking row is removed', async () => {
@@ -302,10 +349,25 @@ describe('Slice 2: API Endpoints & Acceptance Criteria', () => {
     });
 
     assert.strictEqual(cancelRes.status, 204);
+    assert.strictEqual(await cancelRes.text(), '');
 
     const db = getDb();
     const row = db.prepare('SELECT * FROM bookings WHERE id = ?').get(booking.id);
     assert.strictEqual(row, undefined);
+  });
+
+  it('R4: DELETE /bookings preserves the 401 and 404 responses', async () => {
+    const url = `${baseUrl}/bookings/999999`;
+    const countBefore = bookingCount();
+    const signedOut = await fetch(url, { method: 'DELETE' });
+    assert.strictEqual(signedOut.status, 401);
+    assert.deepStrictEqual(await signedOut.json(), { error: 'Unauthorized' });
+
+    const cookie = await login('student@university.edu', 'password123');
+    const missing = await fetch(url, { method: 'DELETE', headers: { Cookie: cookie } });
+    assert.strictEqual(missing.status, 404);
+    assert.deepStrictEqual(await missing.json(), { error: 'Booking not found' });
+    assert.strictEqual(bookingCount(), countBefore);
   });
 
   it('AC-6 & AC-17: A signed-in student who tries to cancel another student\'s booking receives 403, and the booking remains in the database', async () => {
@@ -336,6 +398,7 @@ describe('Slice 2: API Endpoints & Acceptance Criteria', () => {
     });
 
     assert.strictEqual(cancelRes.status, 403);
+    assert.deepStrictEqual(await cancelRes.json(), { error: "Forbidden: cannot cancel another student's booking" });
 
     const db = getDb();
     const row = db.prepare('SELECT * FROM bookings WHERE id = ?').get(booking.id);

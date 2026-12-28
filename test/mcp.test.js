@@ -178,15 +178,16 @@ describe('MCP Server Integration & Authorization Tests', () => {
     assert.notStrictEqual(booking.user_id, 999);
   });
 
-  it('5. book_workstation refuses conflicting bookings with 409/error', async () => {
+  it('5. R4: book_workstation returns the existing MCP error for a booking conflict', async () => {
     const start = new Date(Date.now() + 2000000000).toISOString();
     const end = new Date(Date.now() + 2003600000).toISOString();
 
-    await callMcpTool('book_workstation', {
+    const first = await callMcpTool('book_workstation', {
       workstation_id: 2,
       start_time: start,
       end_time: end,
     }, studentSessionId);
+    assert.strictEqual(first.replies.find((r) => r.id === 3).result.isError, false);
 
     const overlapStart = new Date(new Date(start).getTime() + 1800000).toISOString();
     const overlapEnd = new Date(new Date(end).getTime() + 1800000).toISOString();
@@ -199,5 +200,8 @@ describe('MCP Server Integration & Authorization Tests', () => {
 
     const reply = res.replies.find((r) => r.id === 3);
     assert.strictEqual(reply.result.isError, true);
+    assert.deepStrictEqual(reply.result.content, [
+      { type: 'text', text: 'Booking overlaps with an existing booking' },
+    ]);
   });
 });
