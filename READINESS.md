@@ -120,3 +120,18 @@ How I checked: A fake provider captured the outgoing prompt. Tests exercised val
 The Render Docker service exposes the web app. MCP remains a separate standard-input/output process launched with `npm run --silent mcp` next to an authorized client. A valid session token resolves to one application user and retains that user's role. Any authenticated user can call `available_workstations`. A student can call `my_bookings` and `book_workstation` as themselves. The existing course lecture tools are independent of project booking data.
 
 How I checked: Read the MCP transport and session lookup, and ran its automated authorization tests. They exercise unsigned access, student-only permissions, attempted impersonation and booking conflicts.
+
+
+## Exercise 5 — Production verification (2026-12-28)
+
+- Production commit: `830ba88`.
+- GitHub Actions passed on the main branch.
+- Render automatic deployment succeeded in 44.3 seconds.
+- Applied the existing `seeds/production-demo.sql` script to the production PostgreSQL database.
+- Verified that both demo workstations appeared in the live application.
+- Successfully created a booking for Demo Workstation 1.
+- Verified that My bookings displayed the selected local time correctly (14:00–15:00).
+- Verified that an overlapping booking was rejected with a readable error message.
+- Successfully cancelled the test booking and signed out.
+
+Remaining limitations: booking persistence across a redeployment, explicit time verification after page reload, live account linking and live model-provider verification have not been independently confirmed.
