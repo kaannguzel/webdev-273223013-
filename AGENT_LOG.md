@@ -125,3 +125,14 @@ Mismatch:
 - Confirmed the production HTTPS title, signed-out workstation redirect and database-backed health response. The owner reported successful Google sign-in and an empty production workstation list.
 - Traced production startup to PostgreSQL migrations that create schema without inventory. Prepared a separate transactional demo seed and verified it on session-local tables in the approved isolated PostgreSQL suite. Production execution still requires approval.
 - Recorded the verified live URL and ran the unchanged Exercise 4 checker. It passed 34/34. Live booking, logout and persistence remain owner verification steps until a demo workstation is available.
+
+## 2026-12-28 · Exercise 5 peer review and fixes
+
+- Goal: Review the Club Events project, evaluate the findings from my peer's review, fix confirmed issues and prepare the defence notes.
+- Delegated: Code review, architecture analysis, regression test preparation and implementation of confirmed fixes.
+- Checkpoints: Reviewed the peer's repository at commit cf0dc77 using two separate Gemini CLI sessions with different prompts. Manually inspected the reported findings and recorded evidence and verdicts in REVIEW.md.
+- Went wrong: Agent quota limitations interrupted the workflow. Both review passes identified the same architectural limitation, so additional manual inspection was necessary.
+- Changed by hand: Completed REVIEW.md and DEFENSE.md, evaluated the findings and documented the remaining project limitations.
+- Fixes: Separated domain error codes from HTTP status codes (R4) and corrected browser-local booking time display (R5). Both fixes followed the test-first regression process.
+- Result: 69 automated tests passed. Service coverage reached 100% for lines, branches and functions. Overall line coverage reached 86.33%. The Exercise 5 checker passed 16/16.
+- Remaining verification: Final test run, coverage check and verification of the deployed version.

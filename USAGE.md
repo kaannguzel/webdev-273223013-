@@ -23,3 +23,18 @@ I wrote and edited the project files in the Codespace and used the self-check to
 | 2026-12-22 | Codex | Unavailable | Unavailable | | |
 
 Session metering was unavailable in the workspace.
+
+
+## Exercise 5
+
+| Date | Tool | Input tokens | Output tokens | Credits (if no tokens) | List-price cost |
+|---|---|---|---|---|---|
+| 2026-12-28 | Gemini CLI (Review Pass A) | Unavailable | Unavailable | | |
+| 2026-12-28 | Gemini CLI (Review Pass B) | Unavailable | Unavailable | | |
+| 2026-12-28 | Codex | Unavailable | Unavailable | | |
+
+I used Gemini CLI for two independent reviews of the Club Events project. I used Codex to prepare regression tests and implement the R4 and R5 fixes in my own project.
+
+I used ChatGPT as a tutor and reviewer throughout the exercise. After reaching the Codex usage limit, I continued manually with documentation and final verification.
+
+Exact session token counts were not recorded. List-price costs are therefore left blank rather than estimated without reliable usage data.
